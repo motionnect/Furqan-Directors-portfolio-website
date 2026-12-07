@@ -52,6 +52,50 @@
   }
   function phStyle(i) { return 'style="--h:' + ((i * 53 + 14) % 360) + '"'; }
 
+  /* ---------- Icons (simple line glyphs, no external files) ---------- */
+  var ICONS = {
+    mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7.5l8 6 8-6"/></svg>',
+    instagram: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".7" fill="currentColor"/></svg>',
+    youtube: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor"/></svg>',
+    vimeo: '<svg viewBox="0 0 24 24"><path d="M5 8.5l1.4 1M6.5 9l3 7.5L18.5 6.5"/></svg>',
+    x: '<svg viewBox="0 0 24 24"><path d="M5 4.5l14 15M19 4.5L5 19.5"/></svg>',
+    linkedin: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.3" cy="8.6" r=".7" fill="currentColor"/><path d="M8.3 11.5v5M12 16.5v-5M12 13.5c0-1.2.9-2 2-2s2 .8 2 2v3"/></svg>'
+  };
+
+  /* ---------- Email chooser (works whether or not a mail app is set up) ---------- */
+  function validEmail(e) { return /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e || ''); }
+
+  function openMail(subject, body) {
+    var to = state.email;
+    if (!validEmail(to)) { location.hash = '#contact'; return; }
+    var t = encodeURIComponent(to), s = encodeURIComponent(subject), b = encodeURIComponent(body);
+    $('#mail-to').textContent = to;
+    $('#mail-subject').textContent = subject;
+    $('#mail-gmail').href = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + t + '&su=' + s + '&body=' + b;
+    $('#mail-outlook').href = 'https://outlook.live.com/mail/0/deeplink/compose?to=' + t + '&subject=' + s + '&body=' + b;
+    $('#mail-default').href = 'mailto:' + to + '?subject=' + s + '&body=' + b;
+    $('#mail-copy .mo-label').textContent = 'Copy email address';
+    openDialog($('#mail-dialog'));
+  }
+
+  function copyEmail() {
+    var label = $('#mail-copy .mo-label'), txt = state.email;
+    function done() {
+      label.textContent = 'Copied ✓';
+      setTimeout(function () { label.textContent = 'Copy email address'; }, 1800);
+    }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0;left:0;top:0';
+      $('#mail-dialog').appendChild(ta);   // inside the dialog so it can take focus
+      ta.select();
+      try { if (document.execCommand('copy')) done(); } catch (e) { /* ignore */ }
+      ta.remove();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback);
+    else fallback();
+  }
+
   /* ---------- Load ---------- */
   async function loadData() {
     if (!window.sb) { state.demo = true; return DEMO; }
@@ -87,16 +131,22 @@
     $('#about-grid').classList.toggle('no-portrait', !portrait);
 
     state.email = String(setting('contact_email')).trim();
+    var hasEmail = validEmail(state.email);
     var box = $('#contact-email');
-    box.innerHTML = state.email && /^[^\s@<>"]+@[^\s@<>"]+$/.test(state.email)
-      ? '<a href="mailto:' + esc(state.email) + '">' + esc(state.email) + '</a>'
+    box.innerHTML = hasEmail
+      ? '<a href="mailto:' + esc(state.email) + '" data-mail-general>' + esc(state.email) + '</a>'
       : '<span>Email coming soon</span>';
 
-    var socials = [['Instagram', 'social_instagram'], ['YouTube', 'social_youtube'], ['Vimeo', 'social_vimeo'], ['X', 'social_x'], ['LinkedIn', 'social_linkedin']];
-    $('#socials').innerHTML = socials.map(function (s) {
+    var socials = [['Instagram', 'social_instagram', 'instagram'], ['YouTube', 'social_youtube', 'youtube'], ['Vimeo', 'social_vimeo', 'vimeo'], ['X', 'social_x', 'x'], ['LinkedIn', 'social_linkedin', 'linkedin']];
+    var items = [];
+    if (hasEmail) {
+      items.push('<li><button type="button" class="soc soc-mail" data-mail-general><span class="ico">' + ICONS.mail + '</span>Email me</button></li>');
+    }
+    socials.forEach(function (s) {
       var u = safeUrl(state.S[s[1]]);
-      return u ? '<li><a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + s[0] + ' ↗</a></li>' : '';
-    }).join('');
+      if (u) items.push('<li><a class="soc soc-' + s[2] + '" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer"><span class="ico">' + ICONS[s[2]] + '</span>' + s[0] + '</a></li>');
+    });
+    $('#socials').innerHTML = items.join('');
   }
 
   /* ---------- Films ---------- */
@@ -175,9 +225,6 @@
     list.innerHTML = state.scripts.map(function (s, i) {
       var n = String(i + 1).padStart(2, '0');
       var tags = (s.genre ? '<span class="tag">' + esc(s.genre) + '</span>' : '') + (s.status ? '<span class="tag status">' + esc(s.status) + '</span>' : '');
-      var subject = encodeURIComponent('Script request: ' + s.title);
-      var body = encodeURIComponent('Hi Furqan,\n\nI would love to read "' + s.title + '". A bit about me and why I am interested:\n\n');
-      var mail = state.email ? 'mailto:' + encodeURIComponent(state.email).replace('%40', '@') + '?subject=' + subject + '&body=' + body : '#contact';
       var excerpt = s.excerpt
         ? '<p class="excerpt-note">A short preview, not the full script.</p><blockquote class="excerpt">' + esc(s.excerpt) + '</blockquote>'
         : '<p class="excerpt-note">No preview yet. Ask me about this one.</p>';
@@ -187,7 +234,7 @@
         '<span><h3>' + esc(s.title) + '</h3>' + (s.logline ? '<p class="logline">' + esc(s.logline) + '</p>' : '') + '</span>' +
         '<span class="tags">' + tags + '</span><span class="chev" aria-hidden="true">+</span></button>' +
         '<div class="script-panel" id="sp' + i + '"><div><div class="excerpt-wrap">' + excerpt +
-        '<a class="btn primary small" href="' + mail + '">Request the full script</a></div></div></div></article>';
+        '<button type="button" class="btn primary small" data-mail-script="' + i + '">Request the full script</button></div></div></div></article>';
     }).join('');
 
     $$('.script-row', list).forEach(function (btn) {
@@ -357,6 +404,28 @@
     initChrome();
     bindDialog($('#film-dialog'), function () { $('#film-body').innerHTML = ''; });   // clearing stops any playing video
     bindDialog($('#lightbox'));
+    bindDialog($('#mail-dialog'));
+    $('#mail-copy').addEventListener('click', copyEmail);
+    $$('#mail-gmail, #mail-outlook, #mail-default').forEach(function (a) {
+      a.addEventListener('click', function () { setTimeout(function () { $('#mail-dialog').close(); }, 150); });
+    });
+    // one handler for every "email" button or link on the page
+    document.addEventListener('click', function (e) {
+      var sc = e.target.closest && e.target.closest('[data-mail-script]');
+      if (sc) {
+        var s = state.scripts[+sc.dataset.mailScript];
+        if (!s) return;
+        e.preventDefault();
+        openMail('Script request: ' + s.title,
+          'Hi Furqan,\n\nI would love to read "' + s.title + '". A little about me and why I am interested:\n\n');
+        return;
+      }
+      var gen = e.target.closest && e.target.closest('[data-mail-general]');
+      if (gen) {
+        e.preventDefault();
+        openMail('Hello from your website', 'Hi Furqan,\n\n');
+      }
+    });
     $('#lb-prev').addEventListener('click', function () { stepLb(-1); });
     $('#lb-next').addEventListener('click', function () { stepLb(1); });
     document.addEventListener('keydown', function (e) {
