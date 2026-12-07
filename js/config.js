@@ -6,7 +6,7 @@
   NEVER paste the "service_role" key here.
 */
 window.SITE_CONFIG = {
-  SUPABASE_URL: "https://rennakxnousfmwduqclw.supabase.co"
+  SUPABASE_URL: "https://rennakxnousfmwduqclw.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_lVZ-P33oIuFhk_B9WMx7Ww_BwGPVnMG",
 
   // Fallback contact email (you can also change it later from the admin panel)
