@@ -244,13 +244,48 @@ em { font-family: var(--ff-display); font-style: italic; font-weight: 400; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: #1fbf6b; position: relative; }
 .dot::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid #1fbf6b; animation: ping 2s ease-out infinite; }
 @keyframes ping { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
-.big-email a, .big-email span { display: inline-block; font-family: var(--ff-display); font-size: clamp(2rem, 7vw, 6rem); line-height: 1.05; letter-spacing: -.02em; word-break: break-word; }
+.big-email a, .big-email span { display: inline-block; max-width: 100%; font-family: var(--ff-display); font-size: clamp(1.45rem, 4.8vw, 4.6rem); line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .big-email a { background: linear-gradient(var(--accent), var(--accent)) 0 100% / 0 3px no-repeat; transition: background-size .5s var(--ease), color .3s; }
 .big-email a:hover { background-size: 100% 3px; color: var(--accent); }
 .big-email span { color: var(--muted); font-size: clamp(1.4rem, 3vw, 2.2rem); }
 .socials { list-style: none; margin: 34px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
-.socials a { display: inline-block; padding: 10px 20px; border: 1.5px solid var(--ink); border-radius: 999px; font-weight: 600; font-size: .92rem; transition: background .2s, color .2s; }
-.socials a:hover { background: var(--ink); color: var(--bg); }
+.socials .soc {
+  display: inline-flex; align-items: center; gap: 10px; padding: 8px 20px 8px 8px;
+  border: 1.5px solid var(--ink); border-radius: 999px; background: transparent; color: var(--ink);
+  font: inherit; font-weight: 600; font-size: .95rem; cursor: pointer;
+  transition: border-color .25s, color .25s, transform .3s var(--ease);
+}
+.soc .ico {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--ink); color: var(--bg); transition: background .25s, transform .45s var(--ease);
+}
+.soc .ico svg, .mo-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.socials .soc:hover, .socials .soc:focus-visible { border-color: var(--brand, var(--ink)); color: var(--brand, var(--ink)); transform: translateY(-3px); }
+.socials .soc:hover .ico, .socials .soc:focus-visible .ico { background: var(--brand, var(--accent)); transform: rotate(-10deg) scale(1.1); }
+.soc-mail { --brand: var(--accent); }
+.soc-instagram { --brand: #d62976; }
+.soc-youtube { --brand: #e00000; }
+.soc-vimeo { --brand: #1ab7ea; }
+.soc-x { --brand: #111111; }
+.soc-linkedin { --brand: #0a66c2; }
+
+/* email chooser */
+.mail-dialog { width: min(480px, 94vw); }
+.mail-dialog .modal-body { padding-top: 6px; }
+.mail-dialog h3 { margin: 0; font-family: var(--ff-display); font-weight: 400; font-size: 2.4rem; line-height: 1; }
+.mail-to { margin: 10px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.mail-sub { margin: 6px 0 14px; color: var(--muted); }
+.mail-subject { margin: 0 0 18px; padding: 10px 14px; border-radius: 12px; background: var(--bg); font-size: .9rem; overflow-wrap: anywhere; }
+.mail-options { display: grid; gap: 10px; }
+.mail-opt {
+  display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 16px; text-align: left;
+  border: 1.5px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink);
+  font: inherit; font-weight: 600; cursor: pointer; transition: border-color .2s, transform .25s var(--ease), background .2s;
+}
+.mail-opt:hover { border-color: var(--ink); transform: translateX(4px); background: var(--bg); }
+.mo-ic { width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; flex: none; }
+#mail-gmail .mo-ic { background: #d93025; }
+#mail-outlook .mo-ic { background: #0a64ad; }
 
 /* ============ Footer ============ */
 .footer { display: flex; justify-content: space-between; gap: 12px; padding: 26px var(--pad); border-top: 1px solid var(--line); color: var(--muted); font-size: .88rem; }
