@@ -399,6 +399,30 @@
     }
   }
 
+  /* ---------- Virtual Photography teaser ---------- */
+  async function loadTeaser() {
+    var sec = $('#virtual-photography'), link = $('#vp-nav-link');
+    if (!sec) return;
+    var title = state.S.vp_teaser_title, text = state.S.vp_teaser_text;
+    if (title) $('#vp-title').textContent = title;
+    if (text) $('#vp-text').textContent = text;
+    if (!window.sb) return;                       // sample mode: keep the gradient cards
+    try {
+      var r = await window.sb.from('vp_shots').select('image_url').eq('published', true)
+        .order('sort_order', { ascending: true }).order('created_at', { ascending: false }).limit(3);
+      if (r.error) throw r.error;
+      var tiles = $$('#vp-stack i');
+      (r.data || []).forEach(function (row, i) {
+        var u = safeUrl(row.image_url);
+        if (u && tiles[i]) tiles[i].style.backgroundImage = 'url("' + u.replace(/"/g, '%22') + '")';
+      });
+    } catch (e) {
+      // The Virtual Photography tables are not set up yet: hide the entry instead of showing a dead link.
+      sec.hidden = true;
+      if (link) link.hidden = true;
+    }
+  }
+
   /* ---------- Boot ---------- */
   async function boot() {
     initChrome();
@@ -449,6 +473,7 @@
     if (!$('#films-grid .empty-note')) renderFilms();
     renderScripts();
     renderFrames();
+    loadTeaser();
     observeReveals();
     if (window.ScrollTrigger) window.ScrollTrigger.refresh();
   }
