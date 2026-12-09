@@ -40,6 +40,15 @@
     <!-- HERO -->
     <section class="hero" aria-label="Introduction">
       <canvas id="hero-canvas" aria-hidden="true"></canvas>
+      <!-- VIEWFINDER overlay -->
+<div class="vf" aria-hidden="true">
+  <i class="vf-c tl"></i><i class="vf-c tr"></i><i class="vf-c bl"></i><i class="vf-c br"></i>
+  <i class="vf-x"></i>
+  <div class="vf-rec"><b></b>REC<span>24 FPS · 4K</span></div>
+  <div class="vf-tc" id="vf-tc">00:00:00:00</div>
+  <div class="vf-meta"><span id="vf-scene">SCN 01</span> · <span id="vf-take">TAKE 01</span><em class="vf-hint">Click the slate</em></div>
+  <div class="vf-flash" id="vf-flash"></div>
+</div>
       <div class="hero-copy">
         <p class="eyebrow" id="hero-eyebrow">Director · Filmmaker</p>
         <h1 class="hero-title" aria-label="Mohammad Furqan">
@@ -190,6 +199,18 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
   <script src="js/site.js"></script>
+  <script>
+  /* Viewfinder timecode: HH:MM:SS:FF at 24 fps */
+  (function () {
+    var el = document.getElementById('vf-tc'); if (!el) return;
+    var t0 = Date.now(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    function tick() {
+      var ms = Date.now() - t0, f = Math.floor(ms / (1000 / 24)) % 24, s = Math.floor(ms / 1000);
+      el.textContent = p(Math.floor(s / 3600) % 100) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) + ':' + p(f);
+    }
+    tick(); setInterval(tick, matchMedia('(prefers-reduced-motion: reduce)').matches ? 1000 : 41);
+  })();
+</script>
   <script type="module" src="js/hero3d.js"></script>
 </body>
 </html>
