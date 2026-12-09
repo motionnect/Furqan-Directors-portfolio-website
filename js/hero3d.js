@@ -1,4 +1,5 @@
-/* Hero 3D scene: a film reel surrounded by floating "stills".
+/* Hero 3D scene: an interactive clapperboard surrounded by floating "stills".
+   Click the board to clap: the arm snaps shut, the screen flashes, the take number goes up.
    Falls back to a plain gradient on weak devices or when WebGL is missing. */
 import * as THREE from 'three';
 
@@ -40,52 +41,164 @@ function boot() {
   const stage = new THREE.Group();
   scene.add(stage);
 
-  /* ---- Film reel ---- */
-  const reelTilt = new THREE.Group();
-  reelTilt.rotation.set(0.38, -0.55, 0);
-  stage.add(reelTilt);
-  const reelSpin = new THREE.Group();
-  reelTilt.add(reelSpin);
+  /* ---------------- Clapperboard ---------------- */
+  const CHALK = '#f4f1ea', INK = '#17171a', ACCENT = '#ff6a4a';
+  const W = 3.4, BODY_H = 2.3, STICK_H = 0.44, D = 0.16;
+  const state = { scene: 1, take: 0 };
 
-  const R = 2.3, holeR = 0.56, ringR = 1.3;
-  const flangeShape = new THREE.Shape();
-  flangeShape.absarc(0, 0, R, 0, Math.PI * 2, false);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const hole = new THREE.Path();
-    hole.absarc(Math.cos(a) * ringR, Math.sin(a) * ringR, holeR, 0, Math.PI * 2, true);
-    flangeShape.holes.push(hole);
+  /* Slate face, drawn on a canvas so the numbers can change */
+  const SW = 680, SH = 460;
+  const slateCanvas = document.createElement('canvas');
+  slateCanvas.width = SW; slateCanvas.height = SH;
+  const slateTex = new THREE.CanvasTexture(slateCanvas);
+  slateTex.colorSpace = THREE.SRGBColorSpace;
+  slateTex.anisotropy = 8;
+
+  function drawSlate() {
+    const g = slateCanvas.getContext('2d');
+    const pad = (n) => String(n).padStart(2, '0');
+    g.fillStyle = INK; g.fillRect(0, 0, SW, SH);
+    g.strokeStyle = CHALK; g.lineWidth = 3; g.globalAlpha = 0.9;
+    const L = 22, T = 22, R = SW - 22, B = SH - 22;
+    g.strokeRect(L, T, R - L, B - T);
+    const ys = [T + 112, T + 232, T + 372];
+    ys.forEach((y) => { g.beginPath(); g.moveTo(L, y); g.lineTo(R, y); g.stroke(); });
+    [[400, T, ys[0]], [236, ys[0], ys[1]], [450, ys[0], ys[1]]].forEach(([x, a, b]) => {
+      g.beginPath(); g.moveTo(x, a); g.lineTo(x, b); g.stroke();
+    });
+    g.globalAlpha = 1;
+    g.textBaseline = 'alphabetic';
+    const label = (txt, x, y) => {
+      g.fillStyle = 'rgba(244,241,234,.6)';
+      g.font = '600 15px Manrope, system-ui, sans-serif';
+      if ('letterSpacing' in g) g.letterSpacing = '3px';
+      g.fillText(txt, x, y);
+      if ('letterSpacing' in g) g.letterSpacing = '0px';
+    };
+    const value = (txt, x, y, size, colour, italic) => {
+      g.fillStyle = colour || CHALK;
+      g.font = (italic ? 'italic ' : '') + size + 'px "Instrument Serif", Georgia, serif';
+      g.fillText(txt, x, y);
+    };
+    label('PROD.', L + 18, T + 34);   value('Untitled', L + 18, T + 88, 56);
+    label('ROLL', 418, T + 34);       value('A01', 418, T + 88, 56);
+    label('SCENE', L + 18, ys[0] + 34); value(pad(state.scene), L + 18, ys[0] + 100, 84, CHALK);
+    label('TAKE', 254, ys[0] + 34);   value(pad(state.take), 254, ys[0] + 100, 84, ACCENT);
+    label('FPS', 468, ys[0] + 34);    value('24', 468, ys[0] + 100, 84);
+    label('DIRECTOR', L + 18, ys[1] + 34); value('Mohammad Furqan', L + 18, ys[1] + 112, 82, CHALK, true);
+    const d = new Date();
+    const date = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+    label('DATE  ' + date, L + 18, ys[2] + 36);
+    label('CAM  A', 430, ys[2] + 36);
+    slateTex.needsUpdate = true;
   }
-  const centre = new THREE.Path();
-  centre.absarc(0, 0, 0.28, 0, Math.PI * 2, true);
-  flangeShape.holes.push(centre);
+  drawSlate();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawSlate);
 
-  const flangeGeo = new THREE.ExtrudeGeometry(flangeShape, {
-    depth: 0.2, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 3, curveSegments: 72
-  });
-  flangeGeo.translate(0, 0, -0.1);
-  const flangeMat = new THREE.MeshStandardMaterial({ color: 0x161618, roughness: 0.38, metalness: 0.35 });
+  /* Striped sticks (arm and fixed bar use opposite diagonals, like the real thing) */
+  function stripeTex(dir) {
+    const c = document.createElement('canvas');
+    c.width = 700; c.height = 90;
+    const g = c.getContext('2d');
+    g.fillStyle = INK; g.fillRect(0, 0, 700, 90);
+    g.fillStyle = CHALK;
+    for (let x = -140; x < 760; x += 100) {
+      g.beginPath();
+      g.moveTo(x, 0); g.lineTo(x + 50, 0);
+      g.lineTo(x + 50 + dir * 70, 90); g.lineTo(x + dir * 70, 90);
+      g.closePath(); g.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  }
 
-  const front = new THREE.Mesh(flangeGeo, flangeMat);
-  front.position.z = 0.5;
-  const back = new THREE.Mesh(flangeGeo, flangeMat);
-  back.position.z = -0.5;
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a1d, roughness: 0.42, metalness: 0.3 });
+  const slateMat = new THREE.MeshStandardMaterial({ map: slateTex, roughness: 0.55, metalness: 0.05 });
+  const stripeA = new THREE.MeshStandardMaterial({ map: stripeTex(1), roughness: 0.45, metalness: 0.1 });
+  const stripeB = new THREE.MeshStandardMaterial({ map: stripeTex(-1), roughness: 0.45, metalness: 0.1 });
+  /* BoxGeometry face order: +x, -x, +y, -y, +z (front), -z */
+  const mats = (front) => [dark, dark, dark, dark, front, dark];
 
-  const core = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.0, 1.0, 0.9, 64, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0x3a2b21, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide })
+  const board = new THREE.Group();           // idle float + tilt
+  stage.add(board);
+  const shake = new THREE.Group();           // impact wobble
+  shake.position.y = -0.35;
+  board.add(shake);
+  board.rotation.set(0.05, -0.3, 0.04);
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, BODY_H, D), mats(slateMat));
+  body.position.y = -0.45;
+  const bodyTop = -0.45 + BODY_H / 2;        // 0.7
+  const stick = new THREE.Mesh(new THREE.BoxGeometry(W, STICK_H, D), mats(stripeB));
+  stick.position.y = bodyTop + STICK_H / 2;
+  const hingeY = bodyTop + STICK_H + 0.012;
+
+  const arm = new THREE.Group();             // pivots at its left end
+  arm.position.set(-W / 2, hingeY, 0);
+  const armMesh = new THREE.Mesh(new THREE.BoxGeometry(W, STICK_H, D), mats(stripeA));
+  armMesh.position.set(W / 2, STICK_H / 2, 0);
+  arm.add(armMesh);
+
+  const hinge = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.1, 0.1, D + 0.08, 28),
+    new THREE.MeshStandardMaterial({ color: 0xff4d2e, roughness: 0.3, metalness: 0.35 })
   );
-  core.rotation.x = Math.PI / 2;
+  hinge.rotation.x = Math.PI / 2;
+  hinge.position.set(-W / 2, hingeY, 0);
+  shake.add(body, stick, arm, hinge);
 
-  const hub = new THREE.Mesh(
-    new THREE.TorusGeometry(0.36, 0.09, 24, 48),
-    new THREE.MeshStandardMaterial({ color: 0xff4d2e, roughness: 0.3, metalness: 0.2 })
-  );
-  hub.position.z = 0.62;
+  /* ---- Clap animation ---- */
+  const OPEN = 0.62;
+  let idleAngle = reduce ? 0 : OPEN;         // arm starts raised, then claps once
+  let anim = null, impactDone = false, flash = 0, wobble = 0;
+  if (reduce) state.take = 1;
 
-  reelSpin.add(front, back, core, hub);
+  const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+  const flashEl = document.getElementById('vf-flash');
+  const sceneEl = document.getElementById('vf-scene');
+  const takeEl = document.getElementById('vf-take');
+  const pad2 = (n) => String(n).padStart(2, '0');
+  function showReadout() {
+    if (sceneEl) sceneEl.textContent = 'SCN ' + pad2(state.scene);
+    if (takeEl) takeEl.textContent = 'TAKE ' + pad2(Math.max(1, state.take));
+  }
+  showReadout();
 
-  /* ---- Floating stills ---- */
+  function impact() {
+    state.take += 1;
+    if (state.take > 9) { state.take = 1; state.scene += 1; }
+    drawSlate(); showReadout();
+    flash = 1; wobble = 1;
+    if (flashEl && !reduce) {
+      flashEl.classList.remove('on'); void flashEl.offsetWidth; flashEl.classList.add('on');
+    }
+    idleAngle = 0;
+    if (reduce) renderOnce();
+  }
+  function clap(fromRaised) {
+    if (anim) return;
+    if (reduce) { impact(); return; }
+    anim = { t: fromRaised ? 0.35 : 0 };
+    impactDone = false;
+  }
+
+  function armAngle(dt) {
+    if (!anim) return idleAngle;
+    anim.t += dt;
+    const t = anim.t;
+    let a;
+    if (t < 0.35) a = OPEN * easeOut(t / 0.35);                   // lift
+    else if (t < 0.6) a = OPEN;                                   // hold
+    else if (t < 0.69) { const k = (t - 0.6) / 0.09; a = OPEN * (1 - k * k); } // slam
+    else a = 0;
+    if (t >= 0.69 && !impactDone) { impactDone = true; impact(); }
+    if (t >= 0.95) { anim = null; }
+    return a;
+  }
+
+  /* ---------------- Floating stills ---------------- */
   const palettes = [
     ['#ffd9b0', '#ff7a59'], ['#d3eaf2', '#5b8fb9'], ['#f3ebdf', '#a79e90'], ['#dbe6c8', '#5f8a6d'],
     ['#f9cfd0', '#c4585e'], ['#e7d9ff', '#7b61c8'], ['#fbe7a8', '#e0902f'], ['#cfe0ff', '#3f5fb0']
@@ -115,7 +228,7 @@ function boot() {
   const ring = new THREE.Group();
   stage.add(ring);
   const stills = [];
-  const N = 8, ringRadius = 3.7;
+  const N = 8, ringRadius = 4.6;
   const frameGeo = new THREE.BoxGeometry(2.0, 1.3, 0.05);
   const planeGeo = new THREE.PlaneGeometry(1.84, 1.14);
   const frameMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
@@ -135,7 +248,7 @@ function boot() {
     stills.push(grp);
   }
 
-  /* ---- Layout for the current size ---- */
+  /* ---------------- Layout for the current size ---------------- */
   let baseX = 0, baseY = 0, baseScale = 1;
   function resize() {
     const w = canvas.clientWidth || window.innerWidth;
@@ -144,30 +257,49 @@ function boot() {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (camera.aspect > 1.15) { baseX = 2.7; baseY = 0.1; baseScale = 0.95; }
+    if (camera.aspect > 1.15) { baseX = 2.9; baseY = 0.1; baseScale = 0.92; }
     else { baseX = 0; baseY = 1.7; baseScale = 0.5; }
     stage.position.set(baseX, baseY, 0);
     if (reduce) renderOnce();
   }
   new ResizeObserver(resize).observe(canvas);
 
-  /* ---- Input ---- */
+  /* ---------------- Input ---------------- */
   let tx = 0, ty = 0, px = 0, py = 0;
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  function overBoard(e) {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    return ray.intersectObject(board, true).length > 0;
+  }
   window.addEventListener('pointermove', (e) => {
     tx = e.clientX / window.innerWidth - 0.5;
     ty = e.clientY / window.innerHeight - 0.5;
+    if (e.target === canvas) canvas.style.cursor = overBoard(e) ? 'pointer' : '';
   }, { passive: true });
+  canvas.addEventListener('pointerdown', (e) => { if (overBoard(e)) clap(false); });
 
-  /* ---- Render loop ---- */
+  /* ---------------- Render loop ---------------- */
   const clock = new THREE.Clock();
-  let t = 0, intro = 0, raf = 0, running = false;
+  let t = 0, intro = 0, raf = 0, running = false, introClap = false;
 
   function update(dt) {
     t += dt;
     intro = Math.min(1, intro + dt / 1.6);
     const ease = 1 - Math.pow(1 - intro, 4);
 
-    reelSpin.rotation.z += dt * 0.35;
+    if (!introClap && !reduce && intro >= 1 && !anim) { introClap = true; clap(true); }
+
+    arm.rotation.z = armAngle(dt);
+    wobble *= Math.exp(-dt * 7);
+    flash *= Math.exp(-dt * 6);
+    shake.rotation.z = Math.sin(t * 50) * 0.035 * wobble;
+    shake.position.y = -0.35 - 0.06 * wobble;
+    key.intensity = 2.4 + flash * 5;
+
+    board.position.y = Math.sin(t * 0.9) * 0.08;
     ring.rotation.y += dt * 0.12;
     stills.forEach((s) => { s.position.y = s.userData.baseY + Math.sin(t * 0.8 + s.userData.phase) * 0.12; });
 
